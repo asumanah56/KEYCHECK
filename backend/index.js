@@ -116,7 +116,8 @@ function getOverallStatus(checks) {
 
   return 'PASSED';
 }
-// Generate the combined verification assessment
+
+// 7. Generate combined verification assessment
 function buildOverallAssessment(
   identityVerification,
   securityAssessment,
@@ -147,12 +148,10 @@ function buildOverallAssessment(
     }
   ];
 
-  // Check whether any assessment failed
   const hasFailure = checks.some(
     check => check.status === 'FAILED'
   );
 
-  // Check whether any assessment is incomplete
   const hasUnverified = checks.some(
     check => check.status === 'NOT_VERIFIED'
   );
@@ -184,7 +183,7 @@ function buildOverallAssessment(
   };
 }
 
-// 7. Validate public-key security requirements
+// 8. Validate public-key security requirements
 function validateKeySecurity(key, label) {
   const checks = [];
 
@@ -240,10 +239,9 @@ function validateKeySecurity(key, label) {
   };
 }
 
-// 8. Validate simulated evidence information
+// 9. Validate simulated evidence
 function validateEvidence(file, expected) {
 
-  // Missing evidence cannot be verified
   if (!file) {
     return {
       status: 'NOT_VERIFIED',
@@ -255,7 +253,6 @@ function validateEvidence(file, expected) {
 
   let record;
 
-  // Read the uploaded JSON file
   try {
     record = JSON.parse(file.buffer.toString('utf8'));
   } catch {
@@ -282,9 +279,7 @@ function validateEvidence(file, expected) {
 
   const checks = [];
 
-  // Helper for checking individual evidence fields
   function addCheck(name, actual, required, description) {
-
     let status;
 
     if (
@@ -304,7 +299,6 @@ function validateEvidence(file, expected) {
     });
   }
 
-  // Check whether the record is labelled as simulated
   checks.push({
     name: 'Evidence type',
     status: record.evidenceMode === 'SIMULATED'
@@ -313,7 +307,6 @@ function validateEvidence(file, expected) {
     message: 'This application currently supports consistency checks on clearly labelled simulated evidence.'
   });
 
-  // Check expected evidence details
   addCheck(
     'Evidence category',
     record.evidenceType,
@@ -335,7 +328,6 @@ function validateEvidence(file, expected) {
     'Checks whether the recorded operation succeeded.'
   );
 
-  // Check public-key fingerprint
   const fingerprintMatches =
     typeof record.publicKeyFingerprint === 'string' &&
     record.publicKeyFingerprint.toUpperCase() ===
@@ -354,7 +346,6 @@ function validateEvidence(file, expected) {
       : 'Evidence fingerprint is missing or does not match the uploaded public key.'
   });
 
-  // Check transfer ID
   const validTransferId =
     typeof record.transferId === 'string' &&
     record.transferId.trim().length > 0;
@@ -367,7 +358,6 @@ function validateEvidence(file, expected) {
       : 'Transfer identifier is missing.'
   });
 
-  // Check timestamp format
   const validTimestamp =
     typeof record.issuedAt === 'string' &&
     !Number.isNaN(Date.parse(record.issuedAt));
@@ -388,7 +378,7 @@ function validateEvidence(file, expected) {
   };
 }
 
-// 9. Health-check route
+// 10. Backend health-check route
 app.get('/api/health', (req, res) => {
   res.status(200).json({
     status: 'ok',
@@ -396,7 +386,7 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// 10. Main verification API
+// 11. Main verification API
 app.post(
   '/api/verify',
 
@@ -421,7 +411,7 @@ app.post(
         });
       }
 
-      // Process both public keys
+      // Process public keys
       const sourceKey = readPublicKey(
         sourceFile,
         'Original public key'
@@ -459,8 +449,9 @@ app.post(
         destination: destinationSecurity
       };
 
-      // Read uploaded evidence files
+      // Read evidence files
       const sourceEvidenceFile = req.files?.sourceEvidence?.[0];
+
       const destinationEvidenceFile =
         req.files?.destinationEvidence?.[0];
 
@@ -484,7 +475,7 @@ app.post(
         }
       );
 
-      // Check whether both evidence records refer to the same transfer
+      // Compare transfer identifiers
       let transferLinkage;
 
       if (
@@ -529,7 +520,15 @@ app.post(
         note: 'These are simulated evidence consistency checks. They do not authenticate real vendor records.'
       };
 
-      // Send combined report to React
+      // IMPORTANT FIX:
+      // Build the overall assessment before sending the response
+      const overallAssessment = buildOverallAssessment(
+        { keysMatch },
+        securityAssessment,
+        evidenceAssessment
+      );
+
+      // Send the complete verification report to React
       res.status(200).json({
         status: 'ok',
         message: 'Key and evidence verification completed.',
@@ -542,6 +541,10 @@ app.post(
         securityAssessment,
 
         evidenceAssessment,
+
+        // IMPORTANT FIX:
+        // Include this property in the API response
+        overallAssessment,
 
         source: sourceKey,
         destination: destinationKey
@@ -558,7 +561,7 @@ app.post(
   }
 );
 
-// 11. Handle upload errors
+// 12. Handle upload errors
 app.use((error, req, res, next) => {
 
   if (res.headersSent) {
@@ -567,7 +570,7 @@ app.use((error, req, res, next) => {
 
   const message =
     error.code === 'LIMIT_FILE_SIZE'
-      ? 'Each uploaded file must be 64 KB or smaller.'
+      ? 'Each file must be 64 KB or smaller.'
       : error.code === 'LIMIT_FILE_COUNT'
         ? 'A maximum of four files is allowed.'
         : error.message || 'Request could not be processed.';
@@ -578,7 +581,7 @@ app.use((error, req, res, next) => {
   });
 });
 
-// 12. Start backend server
+// 13. Start backend
 app.listen(PORT, '127.0.0.1', () => {
   console.log(
     `KEYCHECK backend running at http://127.0.0.1:${PORT}`
