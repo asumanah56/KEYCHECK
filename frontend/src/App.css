@@ -1,0 +1,568 @@
+
+/* 1. Global styling */
+* {
+  box-sizing: border-box;
+}
+
+:root {
+  font-family: Arial, Helvetica, sans-serif;
+  color: #eaf2ff;
+  background: #0b1220;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  display: block;
+  background: #0b1220;
+}
+
+#root {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* 2. Main application background */
+.app-shell {
+  min-height: 100vh;
+  background: linear-gradient(135deg, #0b1220, #14243a);
+}
+
+/* 3. Header and logo */
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 22px 7%;
+  border-bottom: 1px solid #273b55;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.brand-icon {
+  width: 45px;
+  height: 45px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: #2563eb;
+  color: white;
+  font-size: 24px;
+  font-weight: bold;
+}
+
+.brand h1 {
+  margin: 3px 0;
+  font-size: 22px;
+  letter-spacing: 2px;
+}
+
+.eyebrow,
+.step-label {
+  color: #38c8e8;
+  font-size: 11px;
+  font-weight: bold;
+  letter-spacing: 1.5px;
+}
+
+.development-tag {
+  color: #b7cee8;
+  border: 1px solid #38506c;
+  border-radius: 20px;
+  padding: 8px 14px;
+  font-size: 12px;
+}
+
+/* 4. Main content and introduction */
+.main-content {
+  width: min(1050px, 90%);
+  margin: 55px auto;
+}
+
+.hero {
+  margin-bottom: 35px;
+}
+
+.hero h2 {
+  font-size: clamp(28px, 4vw, 42px);
+  margin: 12px 0;
+}
+
+.hero > p:last-child,
+.upload-card > p {
+  color: #9eb1c9;
+  line-height: 1.7;
+}
+
+/* 5. Backend connection panel */
+.connection-panel {
+  background: #172943;
+  border: 1px solid #304766;
+  border-radius: 14px;
+  padding: 20px;
+  margin-bottom: 24px;
+}
+
+.connection-panel h3 {
+  margin: 10px 0;
+}
+
+.connection-panel p {
+  color: #38c8e8;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+/* 6. Public-key upload cards */
+.upload-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 22px;
+}
+
+.upload-card,
+.checks-panel {
+  background: #172943;
+  border: 1px solid #304766;
+  border-radius: 14px;
+  padding: 25px;
+}
+
+.upload-card h3,
+.checks-panel h3 {
+  margin: 12px 0;
+  font-size: 19px;
+}
+
+/* 7. File selection controls */
+.file-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 22px;
+  cursor: pointer;
+}
+
+.file-picker input {
+  display: none;
+}
+
+.file-button {
+  background: #2563eb;
+  color: white;
+  border-radius: 7px;
+  padding: 11px 17px;
+  font-size: 13px;
+  font-weight: bold;
+  transition: background 0.2s ease;
+}
+
+.file-button:hover {
+  background: #3478ff;
+}
+
+.file-name {
+  color: #aebfd5;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+/* 8. Verification features */
+.checks-panel {
+  margin-top: 24px;
+}
+
+.check-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.check-list span {
+  background: #203b58;
+  color: #c9def4;
+  border-radius: 7px;
+  padding: 10px 13px;
+  font-size: 13px;
+}
+
+/* 9. Continue and verification button */
+.action-area {
+  margin-top: 28px;
+}
+
+.action-area button {
+  border: none;
+  border-radius: 8px;
+  padding: 13px 28px;
+  background: #2563eb;
+  color: white;
+  font-size: 15px;
+  font-weight: bold;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.action-area button:hover {
+  background: #3478ff;
+}
+
+.action-area button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.status-message {
+  color: #a8bed8;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+/* 10. Verification report */
+.verification-report {
+  margin-top: 28px;
+  padding: 25px;
+  background: #172943;
+  border: 1px solid #304766;
+  border-radius: 14px;
+}
+
+.verification-report h3 {
+  margin-top: 0;
+}
+
+.verification-report h4 {
+  margin-bottom: 8px;
+  color: #38c8e8;
+}
+
+.result-banner {
+  padding: 14px;
+  margin: 18px 0;
+  border-radius: 8px;
+  font-weight: bold;
+  text-align: center;
+}
+
+.result-banner.match {
+  background: #123e32;
+  color: #80e0b2;
+}
+
+.result-banner.mismatch {
+  background: #49252c;
+  color: #ff9ba5;
+}
+
+.fingerprint {
+  display: block;
+  padding: 12px;
+  margin: 8px 0 18px;
+  background: #0b1220;
+  border-radius: 7px;
+  color: #a9d5ff;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.report-note {
+  color: #9eb1c9;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+/* 11. Footer */
+.footer {
+  border-top: 1px solid #273b55;
+  padding: 22px 7%;
+  color: #8198b3;
+  font-size: 12px;
+}
+
+/* 12. Responsive layout for smaller screens */
+@media (max-width: 700px) {
+  .upload-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .topbar {
+    padding: 18px 5%;
+  }
+
+  .main-content {
+    margin: 35px auto;
+  }
+
+  .upload-card,
+  .checks-panel,
+  .verification-report {
+    padding: 18px;
+  }
+
+  .development-tag {
+    font-size: 10px;
+    padding: 7px 9px;
+  }
+}
+
+/* Security assessment layout */
+.security-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 18px;
+  margin-top: 20px;
+}
+
+.security-key-card {
+  background: #203b58;
+  border: 1px solid #385676;
+  border-radius: 10px;
+  padding: 18px;
+  min-width: 0;
+}
+
+.security-key-card h4 {
+  margin-top: 0;
+}
+
+.security-check {
+  border-top: 1px solid #385676;
+  padding: 13px 0;
+}
+
+.security-check-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.security-check p {
+  color: #b7c9de;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.status-chip {
+  padding: 5px 9px;
+  border-radius: 20px;
+  font-size: 10px;
+  font-weight: bold;
+}
+
+.status-chip.passed {
+  background: #123e32;
+  color: #80e0b2;
+}
+
+.status-chip.failed {
+  background: #49252c;
+  color: #ff9ba5;
+}
+
+.status-chip.not-verified {
+  background: #51401e;
+  color: #f5d58b;
+}
+
+.result-banner.passed {
+  background: #123e32;
+  color: #80e0b2;
+}
+
+.result-banner.failed,
+.result-banner.not-verified {
+  background: #49252c;
+  color: #ff9ba5;
+}
+
+@media (max-width: 700px) {
+  .security-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Evidence upload section */
+.evidence-upload-section {
+  margin-top: 28px;
+}
+
+.evidence-upload-section > h3 {
+  color: #eaf2ff;
+  margin-bottom: 8px;
+}
+
+.evidence-upload-section > p {
+  color: #9eb1c9;
+  line-height: 1.6;
+  margin-bottom: 18px;
+}
+
+/* Evidence upload cards */
+.evidence-upload-section .upload-grid {
+  margin-top: 18px;
+}
+
+/* Evidence report layout */
+.evidence-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 18px;
+}
+
+.evidence-card {
+  min-width: 0;
+  padding: 20px;
+  background: #203b58;
+  border: 1px solid #385676;
+  border-radius: 10px;
+}
+
+.evidence-card > h4 {
+  margin-top: 0;
+}
+
+.evidence-check {
+  border-top: 1px solid #385676;
+  padding: 12px 0;
+}
+
+.evidence-check p,
+.evidence-linkage p {
+  color: #b7c9de;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.evidence-linkage {
+  margin-top: 20px;
+  padding: 18px;
+  background: #203b58;
+  border-radius: 10px;
+}
+
+.evidence-linkage .status-chip {
+  margin-left: 10px;
+}
+
+/* Responsive layout */
+@media (max-width: 700px) {
+  .evidence-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Overall verification summary */
+.overall-summary {
+  margin: 25px 0 35px;
+  padding: 25px;
+  background: #203b58;
+  border: 1px solid #436181;
+  border-radius: 12px;
+}
+
+.overall-summary > h3 {
+  margin: 12px 0 18px;
+}
+
+.overall-summary .result-banner {
+  margin: 18px 0;
+}
+
+.overall-message {
+  color: #d4e3f5;
+  line-height: 1.7;
+}
+
+.overall-check-list {
+  margin-top: 20px;
+  border-top: 1px solid #436181;
+}
+
+.overall-check-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+  padding: 16px 0;
+  border-bottom: 1px solid #436181;
+}
+
+.overall-check-row p {
+  color: #b7c9de;
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 6px 0 0;
+}
+
+.result-banner.investigation-required {
+  background: #49252c;
+  color: #ff9ba5;
+}
+
+@media (max-width: 700px) {
+  .overall-summary {
+    padding: 18px;
+  }
+
+  .overall-check-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+/* Download verification report button */
+.report-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin: 18px 0 24px;
+}
+
+.download-report-button {
+  background: #087fbb;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  padding: 12px 18px;
+  font-size: 14px;
+  font-weight: bold;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.download-report-button:hover {
+  background: #09689a;
+}
+
+.download-report-button span {
+  margin-right: 8px;
+  font-size: 18px;
+}
+
+@media (max-width: 700px) {
+  .report-actions {
+    justify-content: stretch;
+  }
+
+  .download-report-button {
+    width: 100%;
+  }
+}
+
+
+
+
