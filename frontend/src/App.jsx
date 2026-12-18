@@ -319,7 +319,7 @@ function App() {
 
               <input
                 type="file"
-                accept=".pem,.pub"
+                accept=".pem,.pub,.txt"
                 onChange={(event) => {
                   setSourceFile(event.target.files[0] || null)
                   setVerificationResult(null)
@@ -356,7 +356,7 @@ function App() {
 
               <input
                 type="file"
-                accept=".pem,.pub"
+                accept=".pem,.pub,.txt"
                 onChange={(event) => {
                   setDestinationFile(event.target.files[0] || null)
                   setVerificationResult(null)
