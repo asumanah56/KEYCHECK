@@ -8,26 +8,21 @@ const {
 } = require('node:crypto');
 const path = require('node:path');
 
+const SECURITY_POLICY = require('./src/config/securityPolicy');
+const { validateKeySecurity } = require('./src/services/securityService');
+
 // 1. Create Express application
 const app = express();
 const PORT = 5000;
 
-// 2. Demonstration security policy
-const SECURITY_POLICY = {
-  name: 'KeyCheck Demonstration Policy',
-  allowedAlgorithms: ['rsa', 'ec'],
-  minimumRsaBits: 2048,
-  approvedEcCurves: ['prime256v1', 'secp384r1']
-};
-
-// 3. Configure frontend communication
+// 2. Configure frontend communication
 app.use(cors({
   origin: 'http://localhost:5173'
 }));
 
 app.use(express.json({ limit: '100kb' }));
 
-// 4. Configure temporary file uploads
+// 3. Configure temporary file uploads
 const upload = multer({
   storage: multer.memoryStorage(),
 
@@ -66,7 +61,7 @@ const upload = multer({
   }
 });
 
-// 5. Read and process a public key
+// 4. Read and process a public key
 function readPublicKey(file, label) {
   const pemText = file.buffer.toString('utf8').trim();
 
@@ -104,7 +99,7 @@ function readPublicKey(file, label) {
   };
 }
 
-// 6. Calculate overall check status
+// 5. Calculate overall check status
 function getOverallStatus(checks) {
   if (checks.some(check => check.status === 'FAILED')) {
     return 'FAILED';
@@ -117,13 +112,12 @@ function getOverallStatus(checks) {
   return 'PASSED';
 }
 
-// 7. Generate combined verification assessment
+// 6. Generate combined verification assessment
 function buildOverallAssessment(
   identityVerification,
   securityAssessment,
   evidenceAssessment
 ) {
-
   const checks = [
     {
       name: 'Key Identity',
@@ -183,65 +177,8 @@ function buildOverallAssessment(
   };
 }
 
-// 8. Validate public-key security requirements
-function validateKeySecurity(key, label) {
-  const checks = [];
-
-  const algorithmAllowed =
-    SECURITY_POLICY.allowedAlgorithms.includes(key.algorithm);
-
-  checks.push({
-    name: 'Algorithm',
-    status: algorithmAllowed ? 'PASSED' : 'FAILED',
-    message: algorithmAllowed
-      ? `${key.algorithm.toUpperCase()} is permitted.`
-      : `${key.algorithm} is not permitted.`
-  });
-
-  if (key.algorithm === 'rsa') {
-    const passed =
-      typeof key.modulusLength === 'number' &&
-      key.modulusLength >= SECURITY_POLICY.minimumRsaBits;
-
-    checks.push({
-      name: 'RSA key strength',
-      status: passed ? 'PASSED' : 'FAILED',
-      message: `RSA key length: ${key.modulusLength || 'Unknown'} bits. Required: ${SECURITY_POLICY.minimumRsaBits} bits.`
-    });
-  }
-
-  else if (key.algorithm === 'ec') {
-    if (!key.namedCurve) {
-      checks.push({
-        name: 'Elliptic curve',
-        status: 'NOT_VERIFIED',
-        message: 'Curve information is unavailable.'
-      });
-    } else {
-      const passed =
-        SECURITY_POLICY.approvedEcCurves.includes(key.namedCurve);
-
-      checks.push({
-        name: 'Elliptic curve',
-        status: passed ? 'PASSED' : 'FAILED',
-        message: passed
-          ? `${key.namedCurve} is permitted.`
-          : `${key.namedCurve} is not approved by this policy.`
-      });
-    }
-  }
-
-  return {
-    label,
-    algorithm: key.algorithm,
-    status: getOverallStatus(checks),
-    checks
-  };
-}
-
-// 9. Validate simulated evidence
+// 7. Validate simulated evidence
 function validateEvidence(file, expected) {
-
   if (!file) {
     return {
       status: 'NOT_VERIFIED',
@@ -378,7 +315,7 @@ function validateEvidence(file, expected) {
   };
 }
 
-// 10. Backend health-check route
+// 8. Backend health-check route
 app.get('/api/health', (req, res) => {
   res.status(200).json({
     status: 'ok',
@@ -386,7 +323,7 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// 11. Main verification API
+// 9. Main verification API
 app.post(
   '/api/verify',
 
@@ -398,7 +335,6 @@ app.post(
   ]),
 
   (req, res) => {
-
     try {
       // Read public-key files
       const sourceFile = req.files?.sourceFile?.[0];
@@ -486,9 +422,7 @@ app.post(
           status: 'NOT_VERIFIED',
           message: 'Both transfer identifiers are required.'
         };
-      }
-
-      else if (
+      } else if (
         sourceEvidence.transferId ===
         destinationEvidence.transferId
       ) {
@@ -496,9 +430,7 @@ app.post(
           status: 'PASSED',
           message: 'Both evidence records refer to the same transfer.'
         };
-      }
-
-      else {
+      } else {
         transferLinkage = {
           status: 'FAILED',
           message: 'The transfer identifiers do not match.'
@@ -520,8 +452,7 @@ app.post(
         note: 'These are simulated evidence consistency checks. They do not authenticate real vendor records.'
       };
 
-      // IMPORTANT FIX:
-      // Build the overall assessment before sending the response
+      // Build the overall assessment
       const overallAssessment = buildOverallAssessment(
         { keysMatch },
         securityAssessment,
@@ -539,11 +470,7 @@ app.post(
         },
 
         securityAssessment,
-
         evidenceAssessment,
-
-        // IMPORTANT FIX:
-        // Include this property in the API response
         overallAssessment,
 
         source: sourceKey,
@@ -551,19 +478,16 @@ app.post(
       });
 
     } catch (error) {
-
       res.status(400).json({
         status: 'error',
         message: error.message
       });
-
     }
   }
 );
 
-// 12. Handle upload errors
+// 10. Handle upload errors
 app.use((error, req, res, next) => {
-
   if (res.headersSent) {
     return next(error);
   }
@@ -581,7 +505,7 @@ app.use((error, req, res, next) => {
   });
 });
 
-// 13. Start backend
+// 11. Start backend
 app.listen(PORT, '127.0.0.1', () => {
   console.log(
     `KEYCHECK backend running at http://127.0.0.1:${PORT}`
