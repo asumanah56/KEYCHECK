@@ -2,14 +2,13 @@
 const express = require('express');
 const cors = require('cors');
 const multer = require('multer');
-const {
-  createPublicKey,
-  createHash
-} = require('node:crypto');
 const path = require('node:path');
 
 const SECURITY_POLICY = require('./src/config/securityPolicy');
+
 const { validateKeySecurity } = require('./src/services/securityService');
+
+const { readPublicKey } = require('./src/services/keyService');
 
 // 1. Create Express application
 const app = express();
@@ -61,45 +60,7 @@ const upload = multer({
   }
 });
 
-// 4. Read and process a public key
-function readPublicKey(file, label) {
-  const pemText = file.buffer.toString('utf8').trim();
-
-  if (/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/.test(pemText)) {
-    throw new Error(
-      `${label}: Private-key files are not accepted.`
-    );
-  }
-
-  if (!pemText.startsWith('-----BEGIN PUBLIC KEY-----')) {
-    throw new Error(
-      `${label}: Please provide a PEM-encoded public key.`
-    );
-  }
-
-  const keyObject = createPublicKey(pemText);
-
-  const publicKeyDer = keyObject.export({
-    type: 'spki',
-    format: 'der'
-  });
-
-  const fingerprint = createHash('sha256')
-    .update(publicKeyDer)
-    .digest('hex')
-    .toUpperCase();
-
-  const details = keyObject.asymmetricKeyDetails || {};
-
-  return {
-    algorithm: keyObject.asymmetricKeyType,
-    fingerprint,
-    modulusLength: details.modulusLength || null,
-    namedCurve: details.namedCurve || null
-  };
-}
-
-// 5. Calculate overall check status
+// 4. Calculate overall check status
 function getOverallStatus(checks) {
   if (checks.some(check => check.status === 'FAILED')) {
     return 'FAILED';
@@ -112,7 +73,7 @@ function getOverallStatus(checks) {
   return 'PASSED';
 }
 
-// 6. Generate combined verification assessment
+// 5. Generate combined verification assessment
 function buildOverallAssessment(
   identityVerification,
   securityAssessment,
@@ -177,7 +138,7 @@ function buildOverallAssessment(
   };
 }
 
-// 7. Validate simulated evidence
+// 6. Validate simulated evidence
 function validateEvidence(file, expected) {
   if (!file) {
     return {
@@ -315,7 +276,7 @@ function validateEvidence(file, expected) {
   };
 }
 
-// 8. Backend health-check route
+// 7. Backend health-check route
 app.get('/api/health', (req, res) => {
   res.status(200).json({
     status: 'ok',
@@ -323,7 +284,7 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// 9. Main verification API
+// 8. Main verification API
 app.post(
   '/api/verify',
 
@@ -347,7 +308,7 @@ app.post(
         });
       }
 
-      // Process public keys
+      // Process public keys using keyService
       const sourceKey = readPublicKey(
         sourceFile,
         'Original public key'
@@ -486,7 +447,7 @@ app.post(
   }
 );
 
-// 10. Handle upload errors
+// 9. Handle upload errors
 app.use((error, req, res, next) => {
   if (res.headersSent) {
     return next(error);
@@ -505,7 +466,7 @@ app.use((error, req, res, next) => {
   });
 });
 
-// 11. Start backend
+// 10. Start backend
 app.listen(PORT, '127.0.0.1', () => {
   console.log(
     `KEYCHECK backend running at http://127.0.0.1:${PORT}`
