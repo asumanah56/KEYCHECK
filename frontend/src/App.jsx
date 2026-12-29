@@ -40,7 +40,7 @@ function App() {
 
         setBackendStatus(data.message)
 
-      } catch (error) {
+      } catch {
         setBackendStatus(
           'Backend connection failed. Check whether the server is running.'
         )
@@ -101,7 +101,6 @@ function App() {
       setStatusMessage(data.message)
 
     } catch (error) {
-
       setStatusMessage(error.message)
 
     } finally {
