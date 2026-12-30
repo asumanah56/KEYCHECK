@@ -375,7 +375,23 @@ function verifyKeys(req, res) {
   }
 }
 
-// 5. Export controller
+// 5. Return the currently configured read-only security policy
+function getSecurityPolicy(req, res) {
+  return res.status(200).json({
+    status: 'ok',
+    policy: {
+      name: SECURITY_POLICY.name,
+      allowedAlgorithms: [...SECURITY_POLICY.allowedAlgorithms],
+      minimumRsaBits: SECURITY_POLICY.minimumRsaBits,
+      approvedEcCurves: [...SECURITY_POLICY.approvedEcCurves]
+    },
+    mode: 'READ_ONLY_DEMONSTRATION',
+    note: 'This policy is enforced server-side for demonstration checks and is not a security certification.'
+  });
+}
+
+// 6. Export controller
 module.exports = {
-  verifyKeys
+  verifyKeys,
+  getSecurityPolicy
 };

@@ -1,0 +1,67 @@
+/* KEYCHECK Enterprise Theme — Official Emerald Green + Charcoal Palette */
+:root {
+  /* Core brand palette */
+  --kc-charcoal: #111C1A;
+  --kc-deep-emerald: #1D3430;
+  --kc-forest: #29443C;
+  --kc-emerald: #2DBA83;
+  --kc-ivory: #E7F0EB;
+
+  /* Derived neutral & elevated surfaces */
+  --kc-bg-canvas: #111C1A;
+  --kc-bg-sidebar: #182C28;
+  --kc-bg-topbar: rgba(24, 44, 40, 0.92);
+  --kc-bg-panel: #1D3430;
+  --kc-bg-card: #243D36;
+  --kc-bg-card-elevated: #29443C;
+  --kc-bg-input: #142421;
+  --kc-bg-hover: #2E4D44;
+
+  /* Borders */
+  --kc-border: rgba(231, 240, 235, 0.11);
+  --kc-border-strong: rgba(231, 240, 235, 0.2);
+  --kc-border-accent: rgba(45, 186, 131, 0.48);
+
+  /* Typography */
+  --kc-text-primary: #E7F0EB;
+  --kc-text-secondary: #B7CBC1;
+  --kc-text-muted: #8FA89C;
+  --kc-text-inverse: #0B1412;
+
+  /* Accent interactions */
+  --kc-accent: #2DBA83;
+  --kc-accent-hover: #36CC92;
+  --kc-accent-soft: rgba(45, 186, 131, 0.14);
+
+  /* Semantic status (restrained, enterprise contrast) */
+  --kc-success-bg: rgba(45, 186, 131, 0.16);
+  --kc-success-border: rgba(45, 186, 131, 0.42);
+  --kc-success-text: #7BE3B7;
+
+  --kc-danger-bg: rgba(220, 91, 91, 0.15);
+  --kc-danger-border: rgba(220, 91, 91, 0.42);
+  --kc-danger-text: #F7A8A8;
+
+  --kc-warning-bg: rgba(226, 179, 79, 0.15);
+  --kc-warning-border: rgba(226, 179, 79, 0.42);
+  --kc-warning-text: #F4D38B;
+
+  --kc-info-bg: rgba(124, 184, 172, 0.14);
+  --kc-info-border: rgba(124, 184, 172, 0.34);
+  --kc-info-text: #B8DFD7;
+
+  /* Fonts */
+  --kc-font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --kc-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Spacing & shape */
+  --kc-radius-sm: 6px;
+  --kc-radius-md: 10px;
+  --kc-radius-lg: 14px;
+  --kc-sidebar-width: 260px;
+  --kc-topbar-height: 68px;
+
+  /* Subtle elevation */
+  --kc-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --kc-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.28);
+}

@@ -3,6 +3,7 @@ const express = require('express');
 const cors = require('cors');
 
 const verificationRoutes = require('./src/routes/verificationRoutes');
+const errorHandler = require('./src/middleware/errorHandler');
 
 // 1. Create Express application
 const app = express();
@@ -27,23 +28,7 @@ app.get('/api/health', (req, res) => {
 app.use('/api', verificationRoutes);
 
 // 5. Handle upload and application errors
-app.use((error, req, res, next) => {
-  if (res.headersSent) {
-    return next(error);
-  }
-
-  const message =
-    error.code === 'LIMIT_FILE_SIZE'
-      ? 'Each file must be 64 KB or smaller.'
-      : error.code === 'LIMIT_FILE_COUNT'
-        ? 'A maximum of four files is allowed.'
-        : error.message || 'Request could not be processed.';
-
-  res.status(400).json({
-    status: 'error',
-    message
-  });
-});
+app.use(errorHandler);
 
 // 6. Start backend
 app.listen(PORT, '127.0.0.1', () => {

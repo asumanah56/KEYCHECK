@@ -2,13 +2,17 @@
 const express = require('express');
 
 const {
-  verifyKeys
+  verifyKeys,
+  getSecurityPolicy
 } = require('../controllers/verificationController');
 
 const upload = require('../middleware/uploadMiddleware');
 
 // Create an Express router
 const router = express.Router();
+
+// Define the read-only security policy endpoint
+router.get('/policy', getSecurityPolicy);
 
 // Define the key verification endpoint
 router.post(
