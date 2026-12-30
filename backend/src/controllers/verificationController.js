@@ -1,0 +1,397 @@
+
+const SECURITY_POLICY = require('../config/securityPolicy');
+
+const {
+  validateKeySecurity
+} = require('../services/securityService');
+
+const {
+  readPublicKey
+} = require('../services/keyService');
+
+// 1. Calculate overall check status
+function getOverallStatus(checks) {
+  if (checks.some(check => check.status === 'FAILED')) {
+    return 'FAILED';
+  }
+
+  if (checks.some(check => check.status === 'NOT_VERIFIED')) {
+    return 'NOT_VERIFIED';
+  }
+
+  return 'PASSED';
+}
+
+// 2. Generate combined verification assessment
+function buildOverallAssessment(
+  identityVerification,
+  securityAssessment,
+  evidenceAssessment
+) {
+  const checks = [
+    {
+      name: 'Key Identity',
+      status: identityVerification.keysMatch
+        ? 'PASSED'
+        : 'FAILED',
+      message: identityVerification.keysMatch
+        ? 'Original and received public keys match.'
+        : 'Original and received public keys are different.'
+    },
+    {
+      name: 'Security Requirements',
+      status: securityAssessment.overallStatus,
+      message: 'Configured security-policy checks.'
+    },
+    {
+      name: 'Evidence Consistency',
+      status: evidenceAssessment.overallStatus,
+      message: 'Source and destination evidence checks.'
+    }
+  ];
+
+  const hasFailure = checks.some(
+    check => check.status === 'FAILED'
+  );
+
+  const hasUnverified = checks.some(
+    check => check.status === 'NOT_VERIFIED'
+  );
+
+  let status;
+
+  if (hasFailure) {
+    status = 'INVESTIGATION_REQUIRED';
+  } else if (hasUnverified) {
+    status = 'NOT_VERIFIED';
+  } else {
+    status = 'CHECKS_PASSED';
+  }
+
+  return {
+    status,
+
+    message:
+      status === 'INVESTIGATION_REQUIRED'
+        ? 'One or more checks failed. Investigation is required.'
+        : status === 'NOT_VERIFIED'
+          ? 'Some checks could not be completed because information is missing.'
+          : 'All configured prototype checks passed.',
+
+    checks,
+
+    scopeNote:
+      'Results are based on the configured demonstration policy and simulated evidence. They do not authenticate real vendor records or prove actual HSM operations.'
+  };
+}
+
+// 3. Validate simulated evidence
+function validateEvidence(file, expected) {
+  if (!file) {
+    return {
+      status: 'NOT_VERIFIED',
+      transferId: null,
+      message: 'Evidence file was not provided.',
+      checks: []
+    };
+  }
+
+  let record;
+
+  try {
+    record = JSON.parse(file.buffer.toString('utf8'));
+  } catch {
+    return {
+      status: 'NOT_VERIFIED',
+      transferId: null,
+      message: 'Evidence file contains invalid JSON.',
+      checks: []
+    };
+  }
+
+  if (
+    !record ||
+    typeof record !== 'object' ||
+    Array.isArray(record)
+  ) {
+    return {
+      status: 'NOT_VERIFIED',
+      transferId: null,
+      message: 'Evidence must contain a JSON object.',
+      checks: []
+    };
+  }
+
+  const checks = [];
+
+  function addCheck(name, actual, required, description) {
+    let status;
+
+    if (
+      actual === undefined ||
+      actual === null ||
+      actual === ''
+    ) {
+      status = 'NOT_VERIFIED';
+    } else {
+      status = actual === required ? 'PASSED' : 'FAILED';
+    }
+
+    checks.push({
+      name,
+      status,
+      message: description
+    });
+  }
+
+  checks.push({
+    name: 'Evidence type',
+    status: record.evidenceMode === 'SIMULATED'
+      ? 'PASSED'
+      : 'NOT_VERIFIED',
+    message: 'This application currently supports consistency checks on clearly labelled simulated evidence.'
+  });
+
+  addCheck(
+    'Evidence category',
+    record.evidenceType,
+    expected.evidenceType,
+    'Checks the type of evidence record.'
+  );
+
+  addCheck(
+    'Event',
+    record.event,
+    expected.event,
+    'Checks the expected key event.'
+  );
+
+  addCheck(
+    'Operation result',
+    record.result,
+    'SUCCESS',
+    'Checks whether the recorded operation succeeded.'
+  );
+
+  const fingerprintMatches =
+    typeof record.publicKeyFingerprint === 'string' &&
+    record.publicKeyFingerprint.toUpperCase() ===
+      expected.fingerprint;
+
+  checks.push({
+    name: 'Public-key fingerprint',
+    status:
+      typeof record.publicKeyFingerprint !== 'string'
+        ? 'NOT_VERIFIED'
+        : fingerprintMatches
+          ? 'PASSED'
+          : 'FAILED',
+    message: fingerprintMatches
+      ? 'Evidence fingerprint matches the uploaded public key.'
+      : 'Evidence fingerprint is missing or does not match the uploaded public key.'
+  });
+
+  const validTransferId =
+    typeof record.transferId === 'string' &&
+    record.transferId.trim().length > 0;
+
+  checks.push({
+    name: 'Transfer ID',
+    status: validTransferId ? 'PASSED' : 'NOT_VERIFIED',
+    message: validTransferId
+      ? 'Transfer identifier is present.'
+      : 'Transfer identifier is missing.'
+  });
+
+  const validTimestamp =
+    typeof record.issuedAt === 'string' &&
+    !Number.isNaN(Date.parse(record.issuedAt));
+
+  checks.push({
+    name: 'Timestamp',
+    status: validTimestamp ? 'PASSED' : 'NOT_VERIFIED',
+    message: validTimestamp
+      ? 'Evidence timestamp is valid.'
+      : 'Evidence timestamp is missing or invalid.'
+  });
+
+  return {
+    status: getOverallStatus(checks),
+    transferId: validTransferId ? record.transferId : null,
+    message: 'Simulated evidence consistency checks completed.',
+    checks
+  };
+}
+
+// 4. Main verification controller
+function verifyKeys(req, res) {
+  try {
+    // Read uploaded public-key files
+    const sourceFile = req.files?.sourceFile?.[0];
+    const destinationFile = req.files?.destinationFile?.[0];
+
+    if (!sourceFile || !destinationFile) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'Please upload both public-key files.'
+      });
+    }
+
+    // Process public keys
+    const sourceKey = readPublicKey(
+      sourceFile,
+      'Original public key'
+    );
+
+    const destinationKey = readPublicKey(
+      destinationFile,
+      'Received public key'
+    );
+
+    // Compare public-key fingerprints
+    const keysMatch =
+      sourceKey.fingerprint === destinationKey.fingerprint;
+
+    // Perform security checks
+    const sourceSecurity = validateKeySecurity(
+      sourceKey,
+      'Original public key'
+    );
+
+    const destinationSecurity = validateKeySecurity(
+      destinationKey,
+      'Received public key'
+    );
+
+    const securityAssessment = {
+      policyName: SECURITY_POLICY.name,
+
+      overallStatus: getOverallStatus([
+        { status: sourceSecurity.status },
+        { status: destinationSecurity.status }
+      ]),
+
+      source: sourceSecurity,
+      destination: destinationSecurity
+    };
+
+    // Read evidence files
+    const sourceEvidenceFile = req.files?.sourceEvidence?.[0];
+
+    const destinationEvidenceFile =
+      req.files?.destinationEvidence?.[0];
+
+    // Validate source evidence
+    const sourceEvidence = validateEvidence(
+      sourceEvidenceFile,
+      {
+        evidenceType: 'SOURCE_KEY_GENERATION',
+        event: 'KEY_GENERATED',
+        fingerprint: sourceKey.fingerprint
+      }
+    );
+
+    // Validate destination evidence
+    const destinationEvidence = validateEvidence(
+      destinationEvidenceFile,
+      {
+        evidenceType: 'DESTINATION_KEY_IMPORT',
+        event: 'KEY_IMPORTED',
+        fingerprint: destinationKey.fingerprint
+      }
+    );
+
+    // Compare transfer identifiers
+    let transferLinkage;
+
+    if (
+      !sourceEvidence.transferId ||
+      !destinationEvidence.transferId
+    ) {
+      transferLinkage = {
+        status: 'NOT_VERIFIED',
+        message: 'Both transfer identifiers are required.'
+      };
+    } else if (
+      sourceEvidence.transferId ===
+      destinationEvidence.transferId
+    ) {
+      transferLinkage = {
+        status: 'PASSED',
+        message: 'Both evidence records refer to the same transfer.'
+      };
+    } else {
+      transferLinkage = {
+        status: 'FAILED',
+        message: 'The transfer identifiers do not match.'
+      };
+    }
+
+    // Calculate overall evidence status
+    const evidenceAssessment = {
+      overallStatus: getOverallStatus([
+        { status: sourceEvidence.status },
+        { status: destinationEvidence.status },
+        { status: transferLinkage.status }
+      ]),
+
+      source: sourceEvidence,
+      destination: destinationEvidence,
+      transferLinkage,
+
+      note: 'These are simulated evidence consistency checks. They do not authenticate real vendor records.'
+    };
+
+    // Build the complete assessment
+    const overallAssessment = buildOverallAssessment(
+      { keysMatch },
+      securityAssessment,
+      evidenceAssessment
+    );
+
+    // Send verification report to frontend
+    return res.status(200).json({
+      status: 'ok',
+      message: 'Key and evidence verification completed.',
+
+      identityVerification: {
+        keysMatch,
+        result: keysMatch ? 'MATCH' : 'MISMATCH'
+      },
+
+      securityAssessment,
+      evidenceAssessment,
+      overallAssessment,
+
+      source: sourceKey,
+      destination: destinationKey
+    });
+
+  } catch (error) {
+    return res.status(400).json({
+      status: 'error',
+      message: error.message
+    });
+  }
+}
+
+// 5. Return the currently configured read-only security policy
+function getSecurityPolicy(req, res) {
+  return res.status(200).json({
+    status: 'ok',
+    policy: {
+      name: SECURITY_POLICY.name,
+      allowedAlgorithms: [...SECURITY_POLICY.allowedAlgorithms],
+      minimumRsaBits: SECURITY_POLICY.minimumRsaBits,
+      approvedEcCurves: [...SECURITY_POLICY.approvedEcCurves]
+    },
+    mode: 'READ_ONLY_DEMONSTRATION',
+    note: 'This policy is enforced server-side for demonstration checks and is not a security certification.'
+  });
+}
+
+// 6. Export controller
+module.exports = {
+  verifyKeys,
+  getSecurityPolicy
+};

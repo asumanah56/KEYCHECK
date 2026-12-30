@@ -1,773 +1,293 @@
+import { useCallback, useEffect, useState } from 'react'
+import './styles/dashboard.css'
 
-import { useState, useEffect } from 'react'
-import './App.css'
+import {
+  checkBackendHealth,
+  fetchSecurityPolicy,
+  verifyKeyTransfer
+} from './api/keycheckApi.js'
+import {
+  NAV_ITEMS,
+  VALID_PAGE_IDS,
+  getInitialPageId
+} from './constants/navigation.js'
+import { FALLBACK_POLICY_SNAPSHOT } from './constants/roadmap.js'
+import {
+  createAuditRecord,
+  loadAuditHistory,
+  saveAuditHistory
+} from './utils/history.js'
+
+import { Sidebar } from './components/Sidebar.jsx'
+import { Topbar } from './components/Topbar.jsx'
+
+import { OverviewPage } from './pages/OverviewPage.jsx'
+import { KeyVerificationPage } from './pages/KeyVerificationPage.jsx'
+import { ResultsPage } from './pages/ResultsPage.jsx'
+import { SecurityPolicyPage } from './pages/SecurityPolicyPage.jsx'
+import { AuditHistoryPage } from './pages/AuditHistoryPage.jsx'
+import { AssistantPage } from './pages/AssistantPage.jsx'
+
+const EMPTY_FILES = {
+  sourceFile: null,
+  destinationFile: null,
+  sourceEvidence: null,
+  destinationEvidence: null
+}
 
 function App() {
+  const [activePage, setActivePage] = useState(getInitialPageId)
+  const [sidebarOpen, setSidebarOpen] = useState(false)
 
-  // 1. Store the four uploaded files
-  const [sourceFile, setSourceFile] = useState(null)
-  const [destinationFile, setDestinationFile] = useState(null)
-  const [sourceEvidence, setSourceEvidence] = useState(null)
-  const [destinationEvidence, setDestinationEvidence] = useState(null)
+  const [backendState, setBackendState] = useState({
+    status: 'CHECKING',
+    message: 'Checking backend connection…'
+  })
 
-  // 2. Store backend connection status
-  const [backendStatus, setBackendStatus] = useState(
-    'Checking backend connection...'
-  )
+  const [policyState, setPolicyState] = useState({
+    source: 'SNAPSHOT',
+    policy: FALLBACK_POLICY_SNAPSHOT,
+    note: 'Loading configured security policy from backend…'
+  })
 
-  // 3. Store application messages and verification results
-  const [statusMessage, setStatusMessage] = useState(
-    'Select both public-key files to continue.'
-  )
-
-  const [verificationResult, setVerificationResult] = useState(null)
+  const [files, setFiles] = useState(EMPTY_FILES)
   const [isVerifying, setIsVerifying] = useState(false)
+  const [statusMessage, setStatusMessage] = useState(
+    'Select both public-key files to run verification.'
+  )
+  const [errorMessage, setErrorMessage] = useState('')
 
-  // 4. Check backend connection when the page loads
+  const [history, setHistory] = useState(() => loadAuditHistory())
+  const [activeRecordId, setActiveRecordId] = useState(() => {
+    const initial = loadAuditHistory()
+    return initial[0]?.id || null
+  })
+
+  const activeRecord =
+    history.find((item) => item.id === activeRecordId) || history[0] || null
+
+  const navigate = useCallback((pageId) => {
+    if (!VALID_PAGE_IDS.includes(pageId)) {
+      return
+    }
+    setActivePage(pageId)
+    if (typeof window !== 'undefined') {
+      window.location.hash = pageId
+    }
+  }, [])
+
   useEffect(() => {
+    const handleHashChange = () => {
+      setActivePage(getInitialPageId())
+    }
+    window.addEventListener('hashchange', handleHashChange)
+    return () => window.removeEventListener('hashchange', handleHashChange)
+  }, [])
 
-    async function checkBackend() {
+  const runHealthCheck = useCallback(async () => {
+    try {
+      const data = await checkBackendHealth()
+      setBackendState({
+        status: 'ONLINE',
+        message: data.message || 'KEYCHECK backend is running.'
+      })
+    } catch {
+      setBackendState({
+        status: 'OFFLINE',
+        message: 'Check whether the Express server is running on port 5000.'
+      })
+    }
+  }, [])
+
+  const runPolicyFetch = useCallback(async () => {
+    const nextPolicy = await fetchSecurityPolicy()
+    setPolicyState(nextPolicy)
+  }, [])
+
+  useEffect(() => {
+    let active = true
+
+    async function loadInitialStatus() {
       try {
-        const response = await fetch(
-          'http://127.0.0.1:5000/api/health'
-        )
-
-        if (!response.ok) {
-          throw new Error('Backend request failed')
+        const data = await checkBackendHealth()
+        if (active) {
+          setBackendState({
+            status: 'ONLINE',
+            message: data.message || 'KEYCHECK backend is running.'
+          })
         }
+      } catch {
+        if (active) {
+          setBackendState({
+            status: 'OFFLINE',
+            message: 'Check whether the Express server is running on port 5000.'
+          })
+        }
+      }
 
-        const data = await response.json()
-
-        setBackendStatus(data.message)
-
-      } catch (error) {
-        setBackendStatus(
-          'Backend connection failed. Check whether the server is running.'
-        )
+      const nextPolicy = await fetchSecurityPolicy()
+      if (active) {
+        setPolicyState(nextPolicy)
       }
     }
 
-    checkBackend()
-
+    loadInitialStatus()
+    return () => {
+      active = false
+    }
   }, [])
 
-  // 5. Upload files and request verification
-  const handleContinue = async () => {
+  const handleSetFile = (field, file) => {
+    setFiles((prev) => ({
+      ...prev,
+      [field]: file
+    }))
+    setErrorMessage('')
+    setStatusMessage('Files updated. Ready when both public keys are selected.')
+  }
 
-    if (!sourceFile || !destinationFile) {
-      setStatusMessage('Please select both public-key files.')
+  const handleClearFiles = () => {
+    setFiles(EMPTY_FILES)
+    setErrorMessage('')
+    setStatusMessage('Select both public-key files to run verification.')
+  }
+
+  const handleVerify = async () => {
+    if (!files.sourceFile || !files.destinationFile) {
+      setErrorMessage('Please select both public-key files.')
       return
     }
 
     setIsVerifying(true)
-    setVerificationResult(null)
-
-    setStatusMessage(
-      'Processing files and checking verification requirements...'
-    )
+    setErrorMessage('')
+    setStatusMessage('Processing public keys, policy rules, and evidence…')
 
     try {
+      const result = await verifyKeyTransfer(files)
+      const record = createAuditRecord(result, files)
+      const nextHistory = [record, ...history].slice(0, 50)
 
-      // Prepare the uploaded files
-      const formData = new FormData()
-
-      formData.append('sourceFile', sourceFile)
-      formData.append('destinationFile', destinationFile)
-
-      if (sourceEvidence) {
-        formData.append('sourceEvidence', sourceEvidence)
-      }
-
-      if (destinationEvidence) {
-        formData.append('destinationEvidence', destinationEvidence)
-      }
-
-      // Send files to the Express backend
-      const response = await fetch(
-        'http://127.0.0.1:5000/api/verify',
-        {
-          method: 'POST',
-          body: formData
-        }
-      )
-
-      const data = await response.json()
-
-      if (!response.ok) {
-        throw new Error(data.message || 'Verification failed.')
-      }
-
-      setVerificationResult(data)
-      setStatusMessage(data.message)
-
+      setHistory(nextHistory)
+      saveAuditHistory(nextHistory)
+      setActiveRecordId(record.id)
+      setStatusMessage(result.message || 'Verification completed.')
+      navigate('results')
     } catch (error) {
-
-      setStatusMessage(error.message)
-
+      setErrorMessage(error.message || 'Verification request failed.')
+      setStatusMessage('Verification could not be completed.')
     } finally {
-
       setIsVerifying(false)
-
     }
   }
 
-  // 6. Download the verification report
-  const handleDownloadReport = () => {
+  const handleOpenRecord = (record) => {
+    setActiveRecordId(record.id)
+    navigate('results')
+  }
 
-    if (!verificationResult) {
-      return
+  const handleDeleteRecord = (recordId) => {
+    const nextHistory = history.filter((item) => item.id !== recordId)
+    setHistory(nextHistory)
+    saveAuditHistory(nextHistory)
+    if (activeRecordId === recordId) {
+      setActiveRecordId(nextHistory[0]?.id || null)
     }
-
-    // Prepare report information
-    const reportData = {
-      project: 'KEYCHECK',
-
-      reportTitle: 'Public-Key Transfer Verification Report',
-
-      generatedAt: new Date().toISOString(),
-
-      overallAssessment:
-        verificationResult.overallAssessment,
-
-      identityVerification:
-        verificationResult.identityVerification,
-
-      securityAssessment:
-        verificationResult.securityAssessment,
-
-      evidenceAssessment:
-        verificationResult.evidenceAssessment,
-
-      publicKeyFingerprints: {
-        original: verificationResult.source.fingerprint,
-        received: verificationResult.destination.fingerprint
-      },
-
-      disclaimer:
-        'This is a demonstration report using simulated evidence and a configurable security policy. It does not authenticate real vendor attestations or prove actual HSM operations.'
-    }
-
-    // Convert report information into JSON text
-    const reportText = JSON.stringify(
-      reportData,
-      null,
-      2
-    )
-
-    // Create a downloadable file
-    const reportBlob = new Blob(
-      [reportText],
-      { type: 'application/json' }
-    )
-
-    // Create a temporary download URL
-    const downloadUrl = URL.createObjectURL(reportBlob)
-
-    // Create a temporary download link
-    const downloadLink = document.createElement('a')
-
-    downloadLink.href = downloadUrl
-
-    downloadLink.download =
-      'KEYCHECK-Verification-Report.json'
-
-    // Trigger the download
-    document.body.appendChild(downloadLink)
-
-    downloadLink.click()
-
-    document.body.removeChild(downloadLink)
-
-    // Release the temporary download URL
-    setTimeout(() => {
-      URL.revokeObjectURL(downloadUrl)
-    }, 1000)
-
   }
 
-  // 7. Convert status names into CSS class names
-  const getStatusClass = (status) => {
-    return status.toLowerCase().replaceAll('_', '-')
+  const handleClearHistory = () => {
+    setHistory([])
+    saveAuditHistory([])
+    setActiveRecordId(null)
   }
 
-  // 8. Format status names for display
-  const formatStatus = (status) => {
-    return status.replaceAll('_', ' ')
-  }
-
-  // 9. Display individual evidence checks
-  const renderEvidence = (title, evidence) => (
-
-    <article className="evidence-card">
-
-      <h4>{title}</h4>
-
-      <div className={`result-banner ${getStatusClass(evidence.status)}`}>
-        {formatStatus(evidence.status)}
-      </div>
-
-      <p>{evidence.message}</p>
-
-      {evidence.checks.map((check) => (
-
-        <div className="evidence-check" key={check.name}>
-
-          <div className="security-check-heading">
-
-            <strong>{check.name}</strong>
-
-            <span className={`status-chip ${getStatusClass(check.status)}`}>
-              {formatStatus(check.status)}
-            </span>
-
-          </div>
-
-          <p>{check.message}</p>
-
-        </div>
-
-      ))}
-
-    </article>
-
-  )
+  const currentNav =
+    NAV_ITEMS.find((item) => item.id === activePage) || NAV_ITEMS[0]
 
   return (
-    <div className="app-shell">
-
-      {/* Application header */}
-      <header className="topbar">
-
-        <div className="brand">
-
-          <div className="brand-icon">K</div>
-
-          <div>
-            <span className="eyebrow">
-              CROSS-VENDOR VERIFICATION
-            </span>
-
-            <h1>KEYCHECK</h1>
-          </div>
-
-        </div>
-
-        <span className="development-tag">
-          Development Build
-        </span>
-
-      </header>
-
-      <main className="main-content">
-
-        {/* Main introduction */}
-        <section className="hero">
-
-          <p className="eyebrow">
-            VERIFICATION WORKSPACE
-          </p>
-
-          <h2>Verify key transfers with clarity.</h2>
-
-          <p>
-            Compare public keys, review transfer evidence
-            and evaluate configured security requirements.
-          </p>
-
-        </section>
-
-        {/* Backend connection */}
-        <section className="connection-panel">
-
-          <span className="step-label">
-            BACKEND CONNECTION
-          </span>
-
-          <h3>Server Status</h3>
-
-          <p role="status">
-            {backendStatus}
-          </p>
-
-        </section>
-
-        {/* Public-key uploads */}
-        <section className="upload-grid">
-
-          {/* Original public key */}
-          <article className="upload-card">
-
-            <span className="step-label">
-              01 / SOURCE SYSTEM
-            </span>
-
-            <h3>Original Public Key</h3>
-
-            <p>Select the original public-key file.</p>
-
-            <label className="file-picker">
-
-              <span className="file-button">
-                Choose File
-              </span>
-
-              <span className="file-name">
-                {sourceFile
-                  ? sourceFile.name
-                  : 'No file selected'}
-              </span>
-
-              <input
-                type="file"
-                accept=".pem,.pub,.txt"
-                onChange={(event) => {
-                  setSourceFile(event.target.files[0] || null)
-                  setVerificationResult(null)
-                  setStatusMessage('')
-                }}
-              />
-
-            </label>
-
-          </article>
-
-          {/* Received public key */}
-          <article className="upload-card">
-
-            <span className="step-label">
-              02 / DESTINATION SYSTEM
-            </span>
-
-            <h3>Received Public Key</h3>
-
-            <p>Select the received public-key file.</p>
-
-            <label className="file-picker">
-
-              <span className="file-button">
-                Choose File
-              </span>
-
-              <span className="file-name">
-                {destinationFile
-                  ? destinationFile.name
-                  : 'No file selected'}
-              </span>
-
-              <input
-                type="file"
-                accept=".pem,.pub,.txt"
-                onChange={(event) => {
-                  setDestinationFile(event.target.files[0] || null)
-                  setVerificationResult(null)
-                  setStatusMessage('')
-                }}
-              />
-
-            </label>
-
-          </article>
-
-        </section>
-
-        {/* Evidence uploads */}
-        <section className="evidence-upload-section">
-
-          <h3>Transfer Evidence</h3>
-
-          <p>
-            Upload simulated source and destination evidence records.
-            Evidence files are optional for testing.
-          </p>
-
-          <div className="upload-grid">
-
-            {/* Source evidence */}
-            <article className="upload-card">
-
-              <span className="step-label">
-                03 / SOURCE EVIDENCE
-              </span>
-
-              <h3>Key Generation Evidence</h3>
-
-              <p>Select the source-generation JSON record.</p>
-
-              <label className="file-picker">
-
-                <span className="file-button">
-                  Choose File
-                </span>
-
-                <span className="file-name">
-                  {sourceEvidence
-                    ? sourceEvidence.name
-                    : 'No evidence selected'}
-                </span>
-
-                <input
-                  type="file"
-                  accept=".json"
-                  onChange={(event) => {
-                    setSourceEvidence(event.target.files[0] || null)
-                    setVerificationResult(null)
-                    setStatusMessage('')
-                  }}
-                />
-
-              </label>
-
-            </article>
-
-            {/* Destination evidence */}
-            <article className="upload-card">
-
-              <span className="step-label">
-                04 / DESTINATION EVIDENCE
-              </span>
-
-              <h3>Key Import Evidence</h3>
-
-              <p>Select the destination-import JSON record.</p>
-
-              <label className="file-picker">
-
-                <span className="file-button">
-                  Choose File
-                </span>
-
-                <span className="file-name">
-                  {destinationEvidence
-                    ? destinationEvidence.name
-                    : 'No evidence selected'}
-                </span>
-
-                <input
-                  type="file"
-                  accept=".json"
-                  onChange={(event) => {
-                    setDestinationEvidence(event.target.files[0] || null)
-                    setVerificationResult(null)
-                    setStatusMessage('')
-                  }}
-                />
-
-              </label>
-
-            </article>
-
-          </div>
-
-        </section>
-
-        {/* Verification features */}
-        <section className="checks-panel">
-
-          <h3>What KeyCheck verifies</h3>
-
-          <div className="check-list">
-            <span>Key identity comparison</span>
-            <span>Security requirement checks</span>
-            <span>Evidence consistency</span>
-          </div>
-
-        </section>
-
-        {/* Verification button */}
-        <section className="action-area">
-
-          <button
-            type="button"
-            onClick={handleContinue}
-            disabled={isVerifying}
-          >
-            {isVerifying
-              ? 'Verifying...'
-              : 'Verify Key Transfer'}
-          </button>
-
-          <p className="status-message" role="status">
-            {statusMessage}
-          </p>
-
-        </section>
-
-        {/* Complete verification report */}
-        {verificationResult && (
-
-          <section className="verification-report">
-
-            <h3>KEYCHECK Verification Report</h3>
-
-            {/* Download report button */}
-            <div className="report-actions">
-
-              <button
-                type="button"
-                className="download-report-button"
-                onClick={handleDownloadReport}
-              >
-                <span aria-hidden="true">↓</span>
-                Download Verification Report
-              </button>
-
-            </div>
-
-            {/* Overall verification summary */}
-            {verificationResult.overallAssessment && (
-
-              <section className="overall-summary">
-
-                <span className="step-label">
-                  FINAL VERIFICATION RESULT
-                </span>
-
-                <h3>Overall Assessment</h3>
-
-                <div className={`result-banner ${
-                  getStatusClass(
-                    verificationResult.overallAssessment.status
-                  )
-                }`}>
-
-                  {formatStatus(
-                    verificationResult.overallAssessment.status
-                  )}
-
-                </div>
-
-                <p className="overall-message">
-                  {verificationResult.overallAssessment.message}
-                </p>
-
-                <div className="overall-check-list">
-
-                  {verificationResult.overallAssessment.checks.map(
-                    (check) => (
-
-                      <div
-                        className="overall-check-row"
-                        key={check.name}
-                      >
-
-                        <div>
-                          <strong>{check.name}</strong>
-
-                          <p>{check.message}</p>
-                        </div>
-
-                        <span className={`status-chip ${
-                          getStatusClass(check.status)
-                        }`}>
-
-                          {formatStatus(check.status)}
-
-                        </span>
-
-                      </div>
-
-                    )
-                  )}
-
-                </div>
-
-                <p className="report-note">
-                  {verificationResult.overallAssessment.scopeNote}
-                </p>
-
-              </section>
-
-            )}
-
-            {!verificationResult.overallAssessment && (
-
-              <p className="report-note">
-                Overall assessment was not returned by the backend.
-                Check that the latest backend code is running.
-              </p>
-
-            )}
-
-            {/* Identity verification */}
-            <h4>1. Identity Verification</h4>
-
-            <div className={`result-banner ${
-              verificationResult.identityVerification.keysMatch
-                ? 'match'
-                : 'mismatch'
-            }`}>
-
-              {verificationResult.identityVerification.keysMatch
-                ? 'PUBLIC KEYS MATCH'
-                : 'PUBLIC KEYS DO NOT MATCH'}
-
-            </div>
-
-            <p>
-              <strong>Comparison:</strong>{' '}
-              {verificationResult.identityVerification.result}
-            </p>
-
-            {/* Security assessment */}
-            <h4>2. Security Assessment</h4>
-
-            <div className={`result-banner ${
-              getStatusClass(
-                verificationResult.securityAssessment.overallStatus
-              )
-            }`}>
-
-              {formatStatus(
-                verificationResult.securityAssessment.overallStatus
-              )}
-
-            </div>
-
-            <p>
-              <strong>Policy:</strong>{' '}
-              {verificationResult.securityAssessment.policyName}
-            </p>
-
-            <div className="security-grid">
-
-              {[
-                verificationResult.securityAssessment.source,
-                verificationResult.securityAssessment.destination
-              ].map((item) => (
-
-                <article
-                  className="security-key-card"
-                  key={item.label}
-                >
-
-                  <h4>{item.label}</h4>
-
-                  <p>
-                    Algorithm: {item.algorithm.toUpperCase()}
-                  </p>
-
-                  {item.checks.map((check) => (
-
-                    <div
-                      className="security-check"
-                      key={check.name}
-                    >
-
-                      <div className="security-check-heading">
-
-                        <strong>{check.name}</strong>
-
-                        <span className={`status-chip ${
-                          getStatusClass(check.status)
-                        }`}>
-
-                          {formatStatus(check.status)}
-
-                        </span>
-
-                      </div>
-
-                      <p>{check.message}</p>
-
-                    </div>
-
-                  ))}
-
-                </article>
-
-              ))}
-
-            </div>
-
-            {/* Evidence assessment */}
-            <h4>3. Evidence Assessment</h4>
-
-            <div className={`result-banner ${
-              getStatusClass(
-                verificationResult.evidenceAssessment.overallStatus
-              )
-            }`}>
-
-              {formatStatus(
-                verificationResult.evidenceAssessment.overallStatus
-              )}
-
-            </div>
-
-            <div className="evidence-grid">
-
-              {renderEvidence(
-                'Source Evidence',
-                verificationResult.evidenceAssessment.source
-              )}
-
-              {renderEvidence(
-                'Destination Evidence',
-                verificationResult.evidenceAssessment.destination
-              )}
-
-            </div>
-
-            {/* Transfer ID consistency */}
-            <div className="evidence-linkage">
-
-              <strong>Transfer ID Consistency</strong>
-
-              <span className={`status-chip ${
-                getStatusClass(
-                  verificationResult.evidenceAssessment.transferLinkage.status
-                )
-              }`}>
-
-                {formatStatus(
-                  verificationResult.evidenceAssessment.transferLinkage.status
-                )}
-
-              </span>
-
-              <p>
-                {verificationResult.evidenceAssessment.transferLinkage.message}
-              </p>
-
-            </div>
-
-            {/* Public-key fingerprints */}
-            <h4>Public-Key Fingerprints</h4>
-
-            <p>
-              Original Key: {verificationResult.source.algorithm}
-            </p>
-
-            <code className="fingerprint">
-              {verificationResult.source.fingerprint}
-            </code>
-
-            <p>
-              Received Key: {verificationResult.destination.algorithm}
-            </p>
-
-            <code className="fingerprint">
-              {verificationResult.destination.fingerprint}
-            </code>
-
-            {/* Scope disclaimer */}
-            <p className="report-note">
-              Results are based on the configured demonstration security
-              policy and simulated evidence records. They do not authenticate
-              real vendor attestations or prove actual HSM operations.
-            </p>
-
-          </section>
-
-        )}
-
-      </main>
-
-      {/* Footer */}
-      <footer className="footer">
-        KEYCHECK · Development version · Simulated evidence workflow
-      </footer>
-
+    <div className="kc-shell">
+      <Sidebar
+        activePage={activePage}
+        onNavigate={navigate}
+        isOpen={sidebarOpen}
+        onClose={() => setSidebarOpen(false)}
+        backendState={backendState}
+        historyCount={history.length}
+      />
+
+      <div className="kc-main">
+        <Topbar
+          currentNav={currentNav}
+          backendState={backendState}
+          onOpenSidebar={() => setSidebarOpen(true)}
+          onQuickVerify={() => navigate('verify')}
+          onRefreshStatus={() => {
+            runHealthCheck()
+            runPolicyFetch()
+          }}
+        />
+
+        <main className="kc-content">
+          {activePage === 'overview' && (
+            <OverviewPage
+              history={history}
+              policyState={policyState}
+              onNavigate={navigate}
+              onOpenRecord={handleOpenRecord}
+            />
+          )}
+
+          {activePage === 'verify' && (
+            <KeyVerificationPage
+              files={files}
+              onSetFile={handleSetFile}
+              onClearAll={handleClearFiles}
+              onVerify={handleVerify}
+              isVerifying={isVerifying}
+              statusMessage={statusMessage}
+              errorMessage={errorMessage}
+              backendState={backendState}
+            />
+          )}
+
+          {activePage === 'results' && (
+            <ResultsPage
+              activeRecord={activeRecord}
+              onNavigate={navigate}
+            />
+          )}
+
+          {activePage === 'policy' && (
+            <SecurityPolicyPage
+              policyState={policyState}
+              activeRecord={activeRecord}
+              onRefreshPolicy={runPolicyFetch}
+            />
+          )}
+
+          {activePage === 'history' && (
+            <AuditHistoryPage
+              history={history}
+              onOpenRecord={handleOpenRecord}
+              onDeleteRecord={handleDeleteRecord}
+              onClearHistory={handleClearHistory}
+              onNavigate={navigate}
+            />
+          )}
+
+          {activePage === 'assistant' && (
+            <AssistantPage
+              activeRecord={activeRecord}
+              history={history}
+              onSelectRecord={(record) => setActiveRecordId(record.id)}
+            />
+          )}
+        </main>
+
+        <footer className="kc-footer">
+          <span>KEYCHECK · Enterprise Cybersecurity Dashboard (Milestone 2)</span>
+          <span>Demonstration policy &amp; simulated evidence · Public keys only</span>
+        </footer>
+      </div>
     </div>
   )
 }

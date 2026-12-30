@@ -333,3 +333,149 @@ test('AT05 - Different transfer IDs should fail evidence consistency', async () 
   );
 
 });
+
+// Send raw multipart form-data and return status + JSON body
+async function sendRawVerification(formData) {
+  const response = await fetch(API_URL, {
+    method: 'POST',
+    body: formData
+  });
+
+  const body = await response.json();
+
+  return {
+    status: response.status,
+    body
+  };
+}
+
+// AT06: Invalid public-key file extension
+test('AT06 - Unsupported public-key extension should return 400 error', async () => {
+  const source = generateTestKey(2048);
+  const destination = generateTestKey(2048);
+
+  const formData = new FormData();
+  formData.append(
+    'sourceFile',
+    new Blob([source.pem]),
+    'source-public.txt'
+  );
+  formData.append(
+    'destinationFile',
+    new Blob([destination.pem]),
+    'destination-public.pem'
+  );
+
+  const { status, body } = await sendRawVerification(formData);
+
+  assert.equal(status, 400);
+  assert.equal(body.status, 'error');
+  assert.equal(
+    body.message,
+    'Public-key files must use .pem or .pub extensions.'
+  );
+});
+
+// AT07: Invalid evidence file extension
+test('AT07 - Unsupported evidence extension should return 400 error', async () => {
+  const source = generateTestKey(2048);
+  const destination = generateTestKey(2048);
+
+  const formData = new FormData();
+  formData.append(
+    'sourceFile',
+    new Blob([source.pem]),
+    'source-public.pem'
+  );
+  formData.append(
+    'destinationFile',
+    new Blob([destination.pem]),
+    'destination-public.pem'
+  );
+  formData.append(
+    'sourceEvidence',
+    new Blob(['not json']),
+    'source-evidence.txt'
+  );
+
+  const { status, body } = await sendRawVerification(formData);
+
+  assert.equal(status, 400);
+  assert.equal(body.status, 'error');
+  assert.equal(
+    body.message,
+    'Evidence files must use the .json extension.'
+  );
+});
+
+// AT08: File exceeding 64 KB limit
+test('AT08 - File larger than 64 KB should return Multer size error', async () => {
+  const oversizedContent = 'A'.repeat(65 * 1024);
+
+  const formData = new FormData();
+  formData.append(
+    'sourceFile',
+    new Blob([oversizedContent]),
+    'large-source.pem'
+  );
+
+  const { status, body } = await sendRawVerification(formData);
+
+  assert.equal(status, 400);
+  assert.equal(body.status, 'error');
+  assert.equal(
+    body.message,
+    'Each file must be 64 KB or smaller.'
+  );
+});
+
+// AT09: Unexpected extra upload field
+test('AT09 - Unexpected upload field should return 400 error', async () => {
+  const source = generateTestKey(2048);
+  const destination = generateTestKey(2048);
+
+  const formData = new FormData();
+  formData.append(
+    'sourceFile',
+    new Blob([source.pem]),
+    'source-public.pem'
+  );
+  formData.append(
+    'destinationFile',
+    new Blob([destination.pem]),
+    'destination-public.pem'
+  );
+  formData.append(
+    'extraFile',
+    new Blob([source.pem]),
+    'extra-public.pem'
+  );
+
+  const { status, body } = await sendRawVerification(formData);
+
+  assert.equal(status, 400);
+  assert.equal(body.status, 'error');
+  assert.equal(typeof body.message, 'string');
+  assert.ok(body.message.length > 0);
+});
+
+// AT10: Missing required public-key file
+test('AT10 - Missing destination public key should return 400 error', async () => {
+  const source = generateTestKey(2048);
+
+  const formData = new FormData();
+  formData.append(
+    'sourceFile',
+    new Blob([source.pem]),
+    'source-public.pem'
+  );
+
+  const { status, body } = await sendRawVerification(formData);
+
+  assert.equal(status, 400);
+  assert.equal(body.status, 'error');
+  assert.equal(
+    body.message,
+    'Please upload both public-key files.'
+  );
+});
