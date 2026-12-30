@@ -1,6 +1,10 @@
 import { FALLBACK_POLICY_SNAPSHOT } from '../constants/roadmap.js'
 
-export const API_BASE_URL = 'http://127.0.0.1:5000/api'
+const rawApiBaseUrl =
+  (import.meta.env.VITE_API_BASE_URL || '').trim() ||
+  'http://127.0.0.1:5000/api'
+
+export const API_BASE_URL = rawApiBaseUrl.replace(/\/+$/, '')
 
 export async function checkBackendHealth() {
   const response = await fetch(`${API_BASE_URL}/health`)

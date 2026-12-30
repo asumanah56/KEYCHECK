@@ -7,11 +7,35 @@ const errorHandler = require('./src/middleware/errorHandler');
 
 // 1. Create Express application
 const app = express();
-const PORT = 5000;
+const PORT = Number(process.env.PORT) || 5000;
+const HOST = process.env.HOST || '0.0.0.0';
 
-// 2. Configure frontend communication
+// 2. Configure frontend communication (comma-separated CORS_ORIGIN supported)
+const parsedOrigins = (process.env.CORS_ORIGIN || '')
+  .split(',')
+  .map((origin) => origin.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+
+const allowedOrigins =
+  parsedOrigins.length > 0
+    ? parsedOrigins
+    : ['http://localhost:5173'];
+
 app.use(cors({
-  origin: 'http://localhost:5173'
+  origin(origin, callback) {
+    // Allow non-browser clients (health checks, curl, automated tests) with no Origin header
+    if (!origin) {
+      return callback(null, true);
+    }
+
+    const normalizedOrigin = origin.replace(/\/+$/, '');
+
+    if (allowedOrigins.includes(normalizedOrigin)) {
+      return callback(null, true);
+    }
+
+    return callback(new Error('Origin is not allowed by CORS policy.'));
+  }
 }));
 
 app.use(express.json({ limit: '100kb' }));
@@ -31,8 +55,8 @@ app.use('/api', verificationRoutes);
 app.use(errorHandler);
 
 // 6. Start backend
-app.listen(PORT, '127.0.0.1', () => {
+app.listen(PORT, HOST, () => {
   console.log(
-    `KEYCHECK backend running at http://127.0.0.1:${PORT}`
+    `KEYCHECK backend running at http://${HOST}:${PORT}`
   );
 });
